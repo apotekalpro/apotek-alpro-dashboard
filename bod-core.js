@@ -283,6 +283,9 @@
   B.chart = function (id, cfg) {
     var el = $(id); if (!el || !win.Chart) return null;
     cfg.options = cfg.options || {}; cfg.options.maintainAspectRatio = false; cfg.options.responsive = true;
+    // combo charts: lines (and any other non-bar dataset) are drawn in front of the bars. Chart.js draws the lowest `order` last (on top).
+    var dsx = (cfg.data && cfg.data.datasets) || [], isBar = function (d) { return (d.type || cfg.type) === 'bar'; };
+    if (dsx.some(isBar) && dsx.some(function (d) { return !isBar(d); })) dsx.forEach(function (d) { if (isBar(d)) d.order = 10 + (d.order || 0); });
     var c = new win.Chart(el.getContext('2d'), cfg); B.charts.push(c); return c;
   };
   B.render = function () {
