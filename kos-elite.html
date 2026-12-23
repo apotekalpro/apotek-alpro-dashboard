@@ -129,8 +129,27 @@ var SHEET_ID = '13i1OOWTJawH3Mx9sfqO9Upq9Gaj_a1D_szhIvlaK5Qs';
 var SUMMARY_GID = '823865839';
 var TOP_N = 5;
 
-// SUMMARY tab columns (0-based): A=month, C=brand, E=#KOS, G=views, I=likes, K=comments, M=shares
-var SUM = { month:0, brand:2, kos:4, views:6, likes:8, comments:10, shares:12 };
+// SUMMARY tab columns are located by their HEADER text, so inserting/removing a
+// column (e.g. "REKAP LINK") does not break the dashboard. Fallback = current layout.
+var SUM_DEFAULT = { month:0, brand:2, kos:5, views:7, likes:9, comments:11, shares:13 };
+function detectSummaryCols(cols) {
+  var m = {}, rules = {
+    brand:    /^brand$/i,
+    kos:      /total\s*kos/i,
+    views:    /total\s*views/i,
+    likes:    /total\s*likes/i,
+    comments: /total\s*comment/i,
+    shares:   /total\s*share/i
+  };
+  cols.forEach(function(c, i) {
+    var l = (c.label || '').trim();
+    Object.keys(rules).forEach(function(k) { if (m[k] === undefined && rules[k].test(l)) m[k] = i; });
+  });
+  m.month = 0;
+  var out = {};
+  Object.keys(SUM_DEFAULT).forEach(function(k) { out[k] = (m[k] !== undefined) ? m[k] : SUM_DEFAULT[k]; });
+  return out;
+}
 
 // ═══════════════════════════════════════════════════════════════════════
 // HELPERS
@@ -182,6 +201,7 @@ function fetchGviz(query) {
 // ═══════════════════════════════════════════════════════════════════════
 function parseSummary(json) {
   var rows = (json && json.table && json.table.rows) || [];
+  var SUM = detectSummaryCols((json && json.table && json.table.cols) || []);
   var out = [];
   rows.forEach(function(r) {
     var c = r.c || [];
