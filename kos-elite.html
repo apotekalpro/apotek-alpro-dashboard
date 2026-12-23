@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KOS Elite Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+  :root { --primary: #7c3aed; --primary-dark: #6d28d9; }
+  body { background: #f8fafc; font-family: 'Inter', sans-serif; }
+  .card { background:#fff; border-radius:14px; box-shadow:0 2px 12px rgba(0,0,0,.07); border:1px solid #f1f5f9; }
+  .stat-card { background:linear-gradient(135deg,#f5f3ff 0%,#fff 100%); border-radius:14px; border:1px solid #ddd6fe;
+               padding:1.1rem 1.3rem; display:flex; align-items:center; gap:1rem; }
+  .stat-icon { width:48px; height:48px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:1.3rem; flex-shrink:0; }
+
+  .brand-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+  @media (max-width:1200px){ .brand-grid{ grid-template-columns:repeat(2,1fr);} }
+  @media (max-width:700px){ .brand-grid{ grid-template-columns:1fr;} }
+
+  .lb-card { background:#fff; border-radius:14px; box-shadow:0 2px 12px rgba(0,0,0,.07); border:1px solid #f1f5f9; overflow:hidden; }
+  .lb-header { background:linear-gradient(135deg,#7c3aed 0%,#6d28d9 100%); padding:12px 16px; color:#fff; }
+  .lb-header .brand { font-weight:800; font-size:1rem; display:flex; align-items:center; gap:8px; }
+  .lb-header .sub { font-size:.72rem; opacity:.9; margin-top:2px; }
+  .lb-totals { display:flex; flex-wrap:wrap; gap:4px; padding:8px 12px; background:#f5f3ff; border-bottom:1px solid #ddd6fe; }
+
+  .rank-badge { width:26px; height:26px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:.75rem; flex-shrink:0; }
+  .rank-1 { background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; box-shadow:0 2px 6px rgba(245,158,11,.4); }
+  .rank-2 { background:linear-gradient(135deg,#94a3b8,#64748b); color:#fff; }
+  .rank-3 { background:linear-gradient(135deg,#d97706,#b45309); color:#fff; }
+  .rank-4, .rank-5 { background:#f1f5f9; color:#475569; }
+  .lb-row { display:flex; align-items:flex-start; gap:9px; padding:9px 12px; border-bottom:1px solid #f8fafc; transition:background .15s; }
+  .lb-row:last-child { border-bottom:none; }
+  .lb-row:hover { background:#f5f3ff; }
+  .lb-row.first { background:linear-gradient(90deg,#fffbeb,#fff); }
+
+  .metric-pill { display:inline-flex; align-items:center; gap:3px; padding:1px 6px; border-radius:999px; font-size:.66rem; font-weight:600; white-space:nowrap; }
+  .metric-views{background:#dbeafe;color:#1d4ed8} .metric-likes{background:#fce7f3;color:#be185d}
+  .metric-comments{background:#d1fae5;color:#065f46} .metric-shares{background:#ede9fe;color:#5b21b6}
+
+  .tiktok-link { color:var(--primary); text-decoration:none; font-size:.7rem; display:inline-flex; align-items:center; gap:3px; max-width:230px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .tiktok-link:hover { text-decoration:underline; }
+
+  .loading-spinner { display:inline-block; width:16px; height:16px; border:2px solid #ddd6fe; border-top-color:var(--primary); border-radius:50%; animation:spin .7s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  .summary-table th { background:#f5f3ff; color:#5b21b6; font-weight:700; font-size:.75rem; text-transform:uppercase; letter-spacing:.05em; padding:10px 14px; border-bottom:2px solid #ddd6fe; }
+  .summary-table td { padding:9px 14px; font-size:.82rem; border-bottom:1px solid #f8fafc; color:#334155; }
+  .summary-table tr:hover td { background:#f5f3ff; }
+  .no-data-msg { text-align:center; color:#94a3b8; font-size:.85rem; padding:20px; }
+  .refresh-btn { display:flex; align-items:center; gap:6px; padding:6px 14px; border-radius:8px; background:#f5f3ff; border:1px solid #ddd6fe; color:var(--primary); font-size:.8rem; font-weight:600; cursor:pointer; transition:all .15s; }
+  .refresh-btn:hover { background:var(--primary); color:#fff; border-color:var(--primary); }
+  .section-title { font-size:1.05rem; font-weight:700; color:#1e293b; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .section-sub { font-size:.78rem; color:#94a3b8; font-weight:400; }
+  .badge-empty { background:#f1f5f9; color:#64748b; font-size:.68rem; padding:2px 8px; border-radius:999px; font-weight:600; }
+</style>
+</head>
+<body>
+<div class="p-4 md:p-6 max-w-screen-2xl mx-auto space-y-6">
+
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-bold text-gray-800 flex items-center gap-2">
+        <i class="fas fa-crown text-purple-600"></i> KOS Elite Dashboard
+      </h1>
+      <p class="text-xs text-gray-400 mt-0.5">Live data from Google Sheets · One tab per brand · New brands appear automatically</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <span id="lastUpdated" class="text-xs text-gray-400"></span>
+      <button class="refresh-btn" onclick="loadAllData()"><i class="fas fa-sync-alt" id="refreshIcon"></i> Refresh</button>
+    </div>
+  </div>
+
+  <!-- DASHBOARD 1: SUMMARY -->
+  <div class="card p-4">
+    <div class="section-title mb-3">
+      <i class="fas fa-table text-purple-500"></i> Dashboard 1 – Brand Overview
+      <span class="section-sub" id="summaryStatus">Loading…</span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="summary-table w-full min-w-[720px]">
+        <thead><tr>
+          <th class="text-left">Month</th>
+          <th class="text-left">Brand</th>
+          <th class="text-right">Total KOS Elite</th>
+          <th class="text-right"><i class="fas fa-eye mr-1"></i>Views</th>
+          <th class="text-right"><i class="fas fa-heart mr-1"></i>Likes</th>
+          <th class="text-right"><i class="fas fa-comment mr-1"></i>Comments</th>
+          <th class="text-right"><i class="fas fa-share mr-1"></i>Shares</th>
+        </tr></thead>
+        <tbody id="summaryBody"><tr><td colspan="7" class="no-data-msg"><span class="loading-spinner"></span>&nbsp;Loading data…</td></tr></tbody>
+        <tfoot id="summaryFoot" style="display:none;"></tfoot>
+      </table>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+    <div class="stat-card"><div class="stat-icon bg-blue-100 text-blue-600"><i class="fas fa-eye"></i></div>
+      <div><div class="text-xs text-gray-400 mb-0.5">Total Views</div><div class="text-xl font-bold text-blue-700" id="gViews">—</div></div></div>
+    <div class="stat-card"><div class="stat-icon bg-pink-100 text-pink-600"><i class="fas fa-heart"></i></div>
+      <div><div class="text-xs text-gray-400 mb-0.5">Total Likes</div><div class="text-xl font-bold text-pink-700" id="gLikes">—</div></div></div>
+    <div class="stat-card"><div class="stat-icon bg-green-100 text-green-600"><i class="fas fa-comment"></i></div>
+      <div><div class="text-xs text-gray-400 mb-0.5">Total Comments</div><div class="text-xl font-bold text-green-700" id="gComments">—</div></div></div>
+    <div class="stat-card"><div class="stat-icon bg-purple-100 text-purple-600"><i class="fas fa-share"></i></div>
+      <div><div class="text-xs text-gray-400 mb-0.5">Total Shares</div><div class="text-xl font-bold text-purple-700" id="gShares">—</div></div></div>
+  </div>
+
+  <!-- DASHBOARD 2: LEADERBOARD PER BRAND -->
+  <div>
+    <div class="section-title mb-3">
+      <i class="fas fa-trophy text-yellow-500"></i> Dashboard 2 – Top 5 KOS per Brand
+      <span class="section-sub">Ranked by total views</span>
+    </div>
+    <div id="brandGrid" class="brand-grid">
+      <div class="lb-card"><div class="no-data-msg"><span class="loading-spinner"></span>&nbsp;Loading…</div></div>
+    </div>
+    <p class="text-xs text-gray-400 mt-3">
+      Note: brand tab totals are labelled “KOS Elite + KOS Booster” in the sheet. Post links are shown automatically
+      once a “Link” column is added to a brand tab.
+    </p>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════════════════════════════════════
+var SHEET_ID = '13i1OOWTJawH3Mx9sfqO9Upq9Gaj_a1D_szhIvlaK5Qs';
+var SUMMARY_GID = '823865839';
+var TOP_N = 5;
+
+// SUMMARY tab columns (0-based): A=month, C=brand, E=#KOS, G=views, I=likes, K=comments, M=shares
+var SUM = { month:0, brand:2, kos:4, views:6, likes:8, comments:10, shares:12 };
+
+// ═══════════════════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════════════════
+function num(cell) {
+  if (!cell || cell.v === null || cell.v === undefined) return 0;
+  if (typeof cell.v === 'number') return cell.v;
+  var n = parseFloat(String(cell.v).replace(/,/g, ''));
+  return isNaN(n) ? 0 : n;
+}
+function str(cell) {
+  if (!cell || cell.v === null || cell.v === undefined) return '';
+  return String(cell.v).trim();
+}
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function(c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function fmt(n) {
+  n = Math.round(n);
+  if (n >= 1000000) return (n/1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+  if (n >= 1000)    return (n/1000).toFixed(1).replace(/\.0$/, '') + 'K';
+  return n.toLocaleString('id-ID');
+}
+function fmtFull(n) { return Math.round(n).toLocaleString('id-ID'); }
+function norm(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function safeUrl(u) { return /^https?:\/\//i.test(u) ? u : ''; }
+
+// ═══════════════════════════════════════════════════════════════════════
+// FETCH (gviz JSON — same approach as the other dashboards, works on GitHub Pages)
+// query = 'gid=123' or 'sheet=NAME'
+// ═══════════════════════════════════════════════════════════════════════
+function fetchGviz(query) {
+  var url = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/gviz/tq?tqx=out:json&' + query;
+  return fetch(url)
+    .then(function(r) { return r.ok ? r.text() : null; })
+    .then(function(t) {
+      if (!t) return null;
+      var a = t.indexOf('{'), b = t.lastIndexOf('}');
+      if (a < 0 || b < 0) return null;
+      try { return JSON.parse(t.substring(a, b + 1)); } catch (e) { return null; }
+    })
+    .catch(function() { return null; });
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// PARSE SUMMARY TAB → [{month, brand, kos, views, likes, comments, shares, hasData}]
+// ═══════════════════════════════════════════════════════════════════════
+function parseSummary(json) {
+  var rows = (json && json.table && json.table.rows) || [];
+  var out = [];
+  rows.forEach(function(r) {
+    var c = r.c || [];
+    var brand = str(c[SUM.brand]);
+    if (!brand || /^brand$/i.test(brand)) return;
+    var item = {
+      month: str(c[SUM.month]), brand: brand,
+      kos: num(c[SUM.kos]), views: num(c[SUM.views]), likes: num(c[SUM.likes]),
+      comments: num(c[SUM.comments]), shares: num(c[SUM.shares])
+    };
+    item.hasData = item.views > 0 || item.likes > 0 || item.comments > 0 || item.shares > 0 || item.kos > 0;
+    out.push(item);
+  });
+  return out;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// PARSE ONE BRAND TAB
+// Layout: row with "Nama KOS" in col B is the header; data rows follow:
+//   A=rank  B=name  C=views  D=likes  E=comments  F=shares  [+ optional "Link" column]
+// Returns null if the tab is the SUMMARY fallback (Google returns the first tab
+// when a requested tab does not exist) or does not belong to this brand.
+// ═══════════════════════════════════════════════════════════════════════
+function parseBrandTab(json, brand) {
+  if (!json || !json.table) return null;
+  var cols = json.table.cols || [];
+  var title = norm(cols[0] && cols[0].label);
+  if (title.indexOf('BRANDPERFORMANCEREPORT') === -1 || title.indexOf(norm(brand)) === -1) return null;
+
+  var rows = json.table.rows || [];
+  var hdrIdx = -1;
+  for (var i = 0; i < rows.length; i++) {
+    if (/nama\s*kos/i.test(str((rows[i].c || [])[1]))) { hdrIdx = i; break; }
+  }
+  if (hdrIdx < 0) return null;
+
+  // Optional link column: any header cell containing "link" / "url"
+  var hdr = rows[hdrIdx].c || [], linkCol = -1;
+  for (var h = 0; h < hdr.length; h++) {
+    if (/link|url/i.test(str(hdr[h]))) { linkCol = h; break; }
+  }
+
+  var people = [];
+  for (var r = hdrIdx + 1; r < rows.length; r++) {
+    var c = rows[r].c || [];
+    var name = str(c[1]);
+    if (!name) continue;
+    people.push({
+      name: name, views: num(c[2]), likes: num(c[3]), comments: num(c[4]), shares: num(c[5]),
+      link: linkCol >= 0 ? safeUrl(str(c[linkCol])) : ''
+    });
+  }
+  people.sort(function(a, b) { return b.views - a.views || b.likes - a.likes; });
+
+  // Header totals live in the first data row: A=#KOS C=#posts E=views G=likes I=comments K=shares
+  var t = (rows[0] && rows[0].c) || [];
+  return {
+    people: people,
+    posts: num(t[2])
+  };
+}
+
+function fetchBrand(brand) {
+  var candidates = [brand.toUpperCase(), brand, brand.replace(/['’]/g, '')];
+  var seen = {}, chain = Promise.resolve(null);
+  candidates.forEach(function(name) {
+    if (seen[name]) return; seen[name] = true;
+    chain = chain.then(function(found) {
+      if (found) return found;
+      return fetchGviz('sheet=' + encodeURIComponent(name)).then(function(j) { return parseBrandTab(j, brand); });
+    });
+  });
+  return chain;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// LOAD
+// ═══════════════════════════════════════════════════════════════════════
+function loadData() {
+  return fetchGviz('gid=' + SUMMARY_GID).then(function(json) {
+    var summary = parseSummary(json);
+    if (!summary.length) throw new Error('Summary tab empty or unreachable');
+
+    // one leaderboard per brand (latest summary row decides the month label)
+    var brands = [], byBrand = {};
+    summary.forEach(function(s) {
+      if (!byBrand[s.brand]) { byBrand[s.brand] = s; brands.push(s.brand); }
+      else byBrand[s.brand] = s;
+    });
+
+    return Promise.all(brands.map(function(b) {
+      return fetchBrand(b).then(function(tab) { return { brand: b, info: byBrand[b], tab: tab }; });
+    })).then(function(boards) { return { summary: summary, boards: boards }; });
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════════════════════════════════════
+function renderSummary(summary) {
+  var body = document.getElementById('summaryBody'), foot = document.getElementById('summaryFoot');
+  var g = { kos:0, views:0, likes:0, comments:0, shares:0 }, html = '';
+  summary.forEach(function(s) {
+    g.kos += s.kos; g.views += s.views; g.likes += s.likes; g.comments += s.comments; g.shares += s.shares;
+    var empty = s.hasData ? '' : ' <span class="badge-empty">belum ada data</span>';
+    html += '<tr>'
+      + '<td class="font-semibold text-purple-700">' + esc(s.month) + '</td>'
+      + '<td class="font-semibold">' + esc(s.brand) + empty + '</td>'
+      + '<td class="text-right font-mono">' + fmtFull(s.kos) + '</td>'
+      + '<td class="text-right font-mono text-blue-700">' + fmtFull(s.views) + '</td>'
+      + '<td class="text-right font-mono text-pink-700">' + fmtFull(s.likes) + '</td>'
+      + '<td class="text-right font-mono text-green-700">' + fmtFull(s.comments) + '</td>'
+      + '<td class="text-right font-mono text-purple-700">' + fmtFull(s.shares) + '</td></tr>';
+  });
+  body.innerHTML = html;
+  var td = 'style="text-align:right;font-weight:800;padding:9px 14px;font-size:.82rem;border-top:2px solid #ddd6fe;background:#f5f3ff;"';
+  foot.innerHTML = '<tr><td colspan="2" style="font-weight:800;color:#5b21b6;padding:9px 14px;font-size:.82rem;border-top:2px solid #ddd6fe;background:#f5f3ff;">TOTAL</td>'
+    + '<td ' + td + '>' + fmtFull(g.kos) + '</td><td ' + td + '>' + fmtFull(g.views) + '</td><td ' + td + '>' + fmtFull(g.likes)
+    + '</td><td ' + td + '>' + fmtFull(g.comments) + '</td><td ' + td + '>' + fmtFull(g.shares) + '</td></tr>';
+  foot.style.display = '';
+  document.getElementById('gViews').textContent = fmt(g.views);
+  document.getElementById('gLikes').textContent = fmt(g.likes);
+  document.getElementById('gComments').textContent = fmt(g.comments);
+  document.getElementById('gShares').textContent = fmt(g.shares);
+  var withData = summary.filter(function(s) { return s.hasData; }).length;
+  document.getElementById('summaryStatus').textContent = withData + ' of ' + summary.length + ' brand(s) have data';
+}
+
+function pill(cls, icon, v) {
+  return '<span class="metric-pill ' + cls + '"><i class="fas ' + icon + '" style="font-size:.55rem;"></i>' + fmt(v) + '</span>';
+}
+
+function renderBoard(b) {
+  var info = b.info;
+  var head = '<div class="lb-header"><div class="brand"><i class="fas fa-crown"></i>' + esc(b.brand) + '</div>'
+    + '<div class="sub">' + esc(info.month) + (b.tab ? ' · ' + b.tab.people.length + ' KOS' : '') + '</div></div>';
+
+  if (!b.tab || !b.tab.people.length) {
+    return '<div class="lb-card">' + head
+      + '<div class="no-data-msg"><i class="far fa-clock mr-1"></i>Belum ada data untuk brand ini.</div></div>';
+  }
+
+  var totals = '<div class="lb-totals">'
+    + pill('metric-views', 'fa-eye', info.views) + pill('metric-likes', 'fa-heart', info.likes)
+    + pill('metric-comments', 'fa-comment', info.comments) + pill('metric-shares', 'fa-share', info.shares)
+    + (b.tab.posts ? '<span class="metric-pill" style="background:#e2e8f0;color:#334155;">' + fmtFull(b.tab.posts) + ' posts</span>' : '')
+    + '</div>';
+
+  var medals = ['🥇','🥈','🥉','',''], rows = '';
+  b.tab.people.slice(0, TOP_N).forEach(function(p, i) {
+    var link = p.link
+      ? '<a class="tiktok-link" href="' + esc(p.link) + '" target="_blank" rel="noopener"><i class="fab fa-tiktok" style="font-size:.6rem;"></i><span>'
+        + esc(p.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\?.*/, '')) + '</span></a>'
+      : '<span class="text-gray-300 italic" style="font-size:.68rem;">No link</span>';
+    rows += '<div class="lb-row' + (i === 0 ? ' first' : '') + '">'
+      + '<div class="rank-badge rank-' + (i + 1) + '">' + (medals[i] || (i + 1)) + '</div>'
+      + '<div class="flex-1 min-w-0">'
+      +   '<div class="font-semibold text-gray-800 truncate" style="font-size:.8rem;" title="' + esc(p.name) + '">' + esc(p.name) + '</div>'
+      +   '<div style="margin:2px 0;">' + link + '</div>'
+      +   '<div class="flex flex-wrap gap-1">' + pill('metric-views', 'fa-eye', p.views) + pill('metric-likes', 'fa-heart', p.likes)
+      +   pill('metric-comments', 'fa-comment', p.comments) + pill('metric-shares', 'fa-share', p.shares) + '</div>'
+      + '</div></div>';
+  });
+  return '<div class="lb-card">' + head + totals + rows + '</div>';
+}
+
+function loadAllData() {
+  var ico = document.getElementById('refreshIcon');
+  ico.classList.add('fa-spin');
+  document.getElementById('summaryStatus').textContent = 'Loading…';
+
+  loadData().then(function(res) {
+    renderSummary(res.summary);
+    document.getElementById('brandGrid').innerHTML = res.boards.map(renderBoard).join('');
+    document.getElementById('lastUpdated').textContent =
+      'Last updated: ' + new Date().toLocaleString('id-ID', { hour12: false });
+  }).catch(function(e) {
+    console.error('KOS Elite load error:', e);
+    document.getElementById('summaryStatus').textContent = 'Error loading data';
+    document.getElementById('summaryBody').innerHTML =
+      '<tr><td colspan="7" class="no-data-msg">Could not load the Google Sheet. Make sure it is shared “Anyone with the link can view”.</td></tr>';
+  }).then(function() { ico.classList.remove('fa-spin'); });
+}
+
+loadAllData();
+</script>
+</body>
+</html>
