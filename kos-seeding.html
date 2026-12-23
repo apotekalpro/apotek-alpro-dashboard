@@ -299,11 +299,36 @@ var MONTH_ORDER = [
 // Posting slot 3 (Fri):  N(13)=link O(14)=views P(15)=likes Q(16)=comments  R(17)=shares
 // Col S (18) = screenshot upload  (NOT posting data)
 // ──────────────────────────────────────────────────────────────────────
-var POSTING_SLOTS = [
-  { label:'Mon', linkCol:3,  viewCol:4,  likeCol:5,  cmtCol:6,  shrCol:7  },
-  { label:'Wed', linkCol:8,  viewCol:9,  likeCol:10, cmtCol:11, shrCol:12 },
-  { label:'Fri', linkCol:13, viewCol:14, likeCol:15, cmtCol:16, shrCol:17 }
-];
+// NOTE: default positions (name in col C). November/December tabs have no
+// "Team" column, so everything shifts one column left. buildSlots()
+// recomputes the slots from wherever the "NAMA KOS" header sits.
+function buildSlots(base) {
+  var labels = ['Mon','Wed','Fri'], out = [];
+  for (var i = 0; i < 3; i++) {
+    var b = base + i * 5;
+    out.push({ label: labels[i], linkCol: b, viewCol: b+1, likeCol: b+2, cmtCol: b+3, shrCol: b+4 });
+  }
+  return out;
+}
+
+// Which column holds "NAMA KOS" (0..3). Defaults to 2 when labels are empty.
+function detectNameCol(cols) {
+  for (var i = 0; i < Math.min(4, cols.length); i++) {
+    if (/nama\s*kos/i.test(cols[i].label || '')) return i;
+  }
+  return 2;
+}
+
+// Tabs may be spelled in Indonesian or English; try each in order.
+var SHEET_ALIASES = {
+  'Januari':['Januari','January'], 'Februari':['Februari','February'],
+  'Maret':['Maret','March'], 'April':['April'], 'Mei':['Mei','May'],
+  'Juni':['Juni','June'], 'Juli':['Juli','July'], 'Agustus':['Agustus','August'],
+  'September':['September'], 'Oktober':['Oktober','October'],
+  'November':['November'], 'Desember':['Desember','December']
+};
+var DASHBOARD_YEAR = '2026';
+function monthLabel(name) { return name + ' ' + DASHBOARD_YEAR; }
 
 // Ordered week labels as they appear in Col A
 var WEEK_LABELS = ['Week 1', 'Week 2', 'Week 3', 'Week 4'];
@@ -337,7 +362,7 @@ function fmtFull(n) { return Math.round(n).toLocaleString('id-ID'); }
 // Returns a Promise resolving to the gviz JSON object, or null if the
 // sheet does not exist.
 // ═══════════════════════════════════════════════════════════════════════
-function fetchGviz(sheetName) {
+function fetchGviz(sheetName, canonicalName) {
   var url = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID
     + '/gviz/tq?tqx=out:json&sheet=' + encodeURIComponent(sheetName);
 
@@ -356,7 +381,7 @@ function fetchGviz(sheetName) {
       // doesn't exist.  We use three strategies to detect the right sheet:
       var cols  = (json.table && json.table.cols) ? json.table.cols : [];
       var rows2 = (json.table && json.table.rows) ? json.table.rows : [];
-      var sLow  = sheetName.toLowerCase();
+      var sLow  = (canonicalName || sheetName).toLowerCase();
 
       // Strategy 1 (Februari/Maret): col[4] label has the month name
       //   e.g. "Total Views Postingan 23 Februari"
@@ -368,9 +393,8 @@ function fetchGviz(sheetName) {
       //   Identified by: col[0]="Week", col[2] name-like, AND col[4] does
       //   NOT mention a different month (rules out fallback returns).
       var col0Lbl = (cols.length > 0 ? cols[0].label || '' : '').toLowerCase().trim();
-      var col2Lbl = (cols.length > 2 ? cols[2].label || '' : '').toLowerCase().trim();
-      var genericHeaders = (col0Lbl === 'week' || col0Lbl === 'week ') &&
-          (col2Lbl === 'nama kos' || col2Lbl === 'nama' || col2Lbl === 'name');
+      var hasNameHeader = cols.slice(0, 4).some(function(c) { return /nama\s*kos/i.test(c.label || ''); });
+      var genericHeaders = (col0Lbl === 'week') && hasNameHeader;
       // Critical guard: if col[4] mentions a DIFFERENT month, this is a fallback
       var col4LblFull = cols.length > 4 ? (cols[4].label || '').toLowerCase() : '';
       var col4HasOtherMonth = col4LblFull !== '' && col4LblFull.indexOf(sLow) === -1 &&
@@ -421,6 +445,10 @@ function parseGvizMonth(json, sheetName) {
 
   if (!rows.length) return null;
 
+  // Name column may be B (Nov/Dec: no Team col) or C (all others)
+  var nameCol = detectNameCol(cols);
+  var slots = buildSlots(nameCol + 1);
+
   var totalPosts = 0, totalViews = 0, totalLikes = 0, totalComments = 0, totalShares = 0;
 
   // weeklyAgg[weekLabel][personName] = { views, likes, comments, shares, bestLink, bestViews }
@@ -438,7 +466,7 @@ function parseGvizMonth(json, sheetName) {
     var weekNorm = weekLabel.trim().replace(/^week\s+/i, 'Week ');
 
     // Col C (index 2) = Nama KOS
-    var name = gvizStr(cells[2]);
+    var name = gvizStr(cells[nameCol]);
     if (!name) continue;
     var nLow = name.toLowerCase();
     // Skip any residual header/label rows
@@ -456,8 +484,8 @@ function parseGvizMonth(json, sheetName) {
     }
 
     // Accumulate all 3 posting slots
-    for (var si = 0; si < POSTING_SLOTS.length; si++) {
-      var slot = POSTING_SLOTS[si];
+    for (var si = 0; si < slots.length; si++) {
+      var slot = slots[si];
       var link     = gvizStr(cells[slot.linkCol]);
       var views    = gvizNum(cells[slot.viewCol]);
       var likes    = gvizNum(cells[slot.likeCol]);
@@ -499,7 +527,8 @@ function parseGvizMonth(json, sheetName) {
     return na - nb;
   });
   allWeekLabels.forEach(function(wl) {
-    var persons = Object.values(weeklyAgg[wl]);
+    // only people who actually posted that week (roster rows with no data are ignored)
+    var persons = Object.values(weeklyAgg[wl]).filter(function(p) { return p.bestViews >= 0; });
     if (persons.length) weekSections.push({ weekLabel: wl, persons: persons });
   });
 
@@ -517,7 +546,15 @@ function parseGvizMonth(json, sheetName) {
 // ═══════════════════════════════════════════════════════════════════════
 function discoverSheets() {
   var promises = MONTH_ORDER.map(function(name) {
-    return fetchGviz(name).then(function(json) {
+    // Try each spelling (e.g. Desember, then December) until one exists
+    var aliases = SHEET_ALIASES[name] || [name];
+    var chain = Promise.resolve(null);
+    aliases.forEach(function(alias) {
+      chain = chain.then(function(found) {
+        return found ? found : fetchGviz(alias, name);
+      });
+    });
+    return chain.then(function(json) {
       if (!json) return null;
       var data = parseGvizMonth(json, name);
       if (!data) return null;
@@ -558,7 +595,7 @@ function buildSummaryTable(months) {
     gCmt   += d.totalComments;
     gShr   += d.totalShares;
     html += '<tr>'
-      + '<td class="font-semibold text-orange-700">' + m.name + '</td>'
+      + '<td class="font-semibold text-orange-700">' + monthLabel(m.name) + '</td>'
       + '<td class="text-right font-mono">' + fmtFull(d.totalPosts) + '</td>'
       + '<td class="text-right font-mono text-blue-700">' + fmtFull(d.totalViews) + '</td>'
       + '<td class="text-right font-mono text-pink-700">' + fmtFull(d.totalLikes) + '</td>'
@@ -608,7 +645,7 @@ function buildMonthLeaderboard(month) {
 
   if (!sections.length) {
     return '<div class="lb-card">'
-      + '<div class="lb-month-header"><i class="fas fa-trophy"></i> ' + name + '</div>'
+      + '<div class="lb-month-header"><i class="fas fa-trophy"></i> ' + monthLabel(name) + '</div>'
       + '<div class="no-data-msg" style="padding:20px;">No posting data for this month.</div>'
       + '</div>';
   }
@@ -674,7 +711,7 @@ function buildMonthLeaderboard(month) {
   var totalEntries = sections.reduce(function(s, sec) { return s + sec.persons.length; }, 0);
   return '<div class="lb-card">'
     + '<div class="lb-month-header">'
-    +   '<i class="fas fa-trophy"></i> ' + name + ' Leaderboard'
+    +   '<i class="fas fa-trophy"></i> ' + monthLabel(name) + ' Leaderboard'
     +   '<span style="font-size:0.75rem;font-weight:400;margin-left:auto;opacity:0.9;">'
     +     totalEntries + ' submitter' + (totalEntries !== 1 ? 's' : '')
     +     ' · ' + sections.length + ' week' + (sections.length !== 1 ? 's' : '')
